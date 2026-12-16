@@ -16,6 +16,9 @@ Accept: application/json
     client.global.set("trainerId", String(yoga.trainerId));
     client.global.set("sessionId", String(yoga.id));
     client.global.set("sessionStartsAt", yoga.startsAt);
+    const extra = response.body.filter(s => s.trainerId === yoga.trainerId && s.title !== "Йога" && s.title !== "Растяжка");
+    client.assert(extra.length >= 4, "Запусти обновлённый demo для ДЗ 2");
+    extra.slice(0, 4).forEach((item, index) => client.global.set("extra" + index, String(item.id)));
 %}
 
 ### Занятия тренера с указанного момента
@@ -43,3 +46,93 @@ Accept: application/json
 ### Абонемент, действовавший в момент записи
 GET {{baseUrl}}/api/clients/{{clientId}}/active-membership?at={{bookingCreatedAt}}
 Accept: application/json
+
+### ДАЛЬШЕ ВСЕ ЗАПРОСЫ ПО ДЗ 2. Справочник тренеров
+GET {{baseUrl}}/api/trainers
+
+### Повторное чтение из Redis
+GET {{baseUrl}}/api/trainers
+
+### Добавление тренера сбрасывает кэш
+POST {{baseUrl}}/api/trainers
+Content-Type: application/json
+
+{"firstName":"Иван","lastName":"Крылов"}
+
+### Обновлённый справочник из PostgreSQL
+GET {{baseUrl}}/api/trainers
+
+### Топ занятий до записи
+GET {{baseUrl}}/api/rankings/sessions?limit=6
+
+### Запись на занятие, ожидается HTTP 201
+POST {{baseUrl}}/api/sessions/{{extra0}}/bookings
+Content-Type: application/json
+
+{"clientId": {{clientId}}}
+
+> {%
+    client.test("Статус записи", function () {
+        client.assert(response.status === 201, "Для повтора запусти demo ещё раз и выполни файл с начала");
+    });
+%}
+
+### Запись на занятие, ожидается HTTP 201
+POST {{baseUrl}}/api/sessions/{{extra1}}/bookings
+Content-Type: application/json
+
+{"clientId": {{clientId}}}
+
+> {%
+    client.test("Статус записи", function () {
+        client.assert(response.status === 201, "Для повтора запусти demo ещё раз и выполни файл с начала");
+    });
+%}
+
+### Запись на занятие, ожидается HTTP 201
+POST {{baseUrl}}/api/sessions/{{extra2}}/bookings
+Content-Type: application/json
+
+{"clientId": {{clientId}}}
+
+> {%
+    client.test("Статус записи", function () {
+        client.assert(response.status === 201, "Для повтора запусти demo ещё раз и выполни файл с начала");
+    });
+%}
+
+### Четвёртая попытка, ожидается HTTP 429
+POST {{baseUrl}}/api/sessions/{{extra3}}/bookings
+Content-Type: application/json
+
+{"clientId": {{clientId}}}
+
+> {%
+    client.test("Статус записи", function () {
+        client.assert(response.status === 429, "Для повтора запусти demo ещё раз и выполни файл с начала");
+    });
+%}
+
+### Топ после трёх новых записей
+GET {{baseUrl}}/api/rankings/sessions?limit=6
+
+### Место занятия
+GET {{baseUrl}}/api/rankings/sessions/{{extra0}}
+
+### Добавить занятие в избранное
+PUT {{baseUrl}}/api/favorites/{{sessionId}}
+
+### Избранное в текущей сессии
+GET {{baseUrl}}/api/favorites
+
+### Последние поиски
+GET {{baseUrl}}/api/searches/recent
+
+### Просмотр занятия
+GET {{baseUrl}}/api/sessions/{{sessionId}}
+
+### Статистика по дням
+GET {{baseUrl}}/api/sessions/{{sessionId}}/views
+
+### Повторное чтение расписания из ручного JSON-кэша
+GET {{baseUrl}}/api/trainers/{{trainerId}}/schedule

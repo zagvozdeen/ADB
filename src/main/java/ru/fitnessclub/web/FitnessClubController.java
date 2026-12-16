@@ -1,7 +1,6 @@
 package ru.fitnessclub.web;
 
 import jakarta.persistence.EntityNotFoundException;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,17 +13,22 @@ import ru.fitnessclub.service.FitnessClubService.BookingView;
 import ru.fitnessclub.service.FitnessClubService.MembershipView;
 import ru.fitnessclub.service.FitnessClubService.SessionView;
 import ru.fitnessclub.service.FitnessClubService.TrainerSchedule;
+import ru.fitnessclub.service.ScheduleCache;
+import ru.fitnessclub.service.SessionActivity;
 
 import java.time.Instant;
 import java.util.List;
 
 @RestController
-@Profile("http")
 @RequestMapping("/api")
 public class FitnessClubController {
     private final FitnessClubService service;
+    private final ScheduleCache schedules;
+    private final SessionActivity activity;
 
-    public FitnessClubController(FitnessClubService service) {
+    public FitnessClubController(FitnessClubService service, ScheduleCache schedules, SessionActivity activity) {
+        this.schedules = schedules;
+        this.activity = activity;
         this.service = service;
     }
 
@@ -34,13 +38,15 @@ public class FitnessClubController {
         @RequestParam(required = false) Instant startsFrom,
         @RequestParam(required = false) Instant startsBefore
     ) {
-        return service.searchSessions(trainerId, startsFrom, startsBefore);
+        var results = service.searchSessions(trainerId, startsFrom, startsBefore);
+        activity.recordSearch("trainerId=" + trainerId + ", startsFrom=" + startsFrom + ", startsBefore=" + startsBefore);
+        return results;
     }
 
     @GetMapping("/trainers/{trainerId}/schedule")
     public ResponseEntity<TrainerSchedule> findSchedule(@PathVariable int trainerId) {
         try {
-            return ResponseEntity.ok(service.findTrainerSchedule(trainerId));
+            return ResponseEntity.ok(schedules.get(trainerId));
         } catch (EntityNotFoundException exception) {
             return ResponseEntity.notFound().build();
         }

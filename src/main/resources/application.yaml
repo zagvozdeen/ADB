@@ -1,8 +1,16 @@
 spring:
   application:
     name: fitness-club
-  main:
-    web-application-type: none
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:6379}
+      repositories:
+        enabled: false
+  session:
+    timeout: 30m
+    redis:
+      namespace: fitness:session
   datasource:
     url: jdbc:postgresql://${DB_HOST:127.0.0.1}:${DB_PORT:5432}/${DB_NAME:fitness}
     username: ${DB_USER:fitness}
@@ -13,3 +21,9 @@ spring:
       ddl-auto: validate
   flyway:
     enabled: true
+
+server:
+  address: 127.0.0.1
+logging:
+  level:
+    org.hibernate.SQL: DEBUG

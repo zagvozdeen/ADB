@@ -70,6 +70,11 @@ public class DemoRunner implements ApplicationRunner {
 
         service.removeMembership(secondClientId);
         require(service.findActiveMembership(secondClientId, now).isEmpty(), "Абонемент должен удалиться");
+        String[] titles = {"Пилатес", "Бокс", "Зумба", "Плавание"};
+        for (int i = 0; i < titles.length; i++) {
+            service.scheduleSession(trainerId, titles[i], now.plus(i + 3, ChronoUnit.DAYS));
+        }
+        log.info("Для проверки лимита: clientId={}, trainerId={}", firstClientId, trainerId);
         log.info("Сценарий завершён, все проверки прошли");
     }
 

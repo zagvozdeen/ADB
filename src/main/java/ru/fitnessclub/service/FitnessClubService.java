@@ -6,6 +6,10 @@ import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.CriteriaQuery;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.fitnessclub.domain.AttendanceStatus;
@@ -33,6 +37,7 @@ public class FitnessClubService {
     private final TrainingSessionRepository sessions;
     private final BookingRepository bookings;
     private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
 
     public FitnessClubService(
         ClientRepository clients,
@@ -40,7 +45,8 @@ public class FitnessClubService {
         TrainerRepository trainers,
         TrainingSessionRepository sessions,
         BookingRepository bookings,
-        EntityManager entityManager
+        EntityManager entityManager,
+        ApplicationEventPublisher events
     ) {
         this.clients = clients;
         this.memberships = memberships;
@@ -48,6 +54,7 @@ public class FitnessClubService {
         this.sessions = sessions;
         this.bookings = bookings;
         this.entityManager = entityManager;
+        this.events = events;
     }
 
     @Transactional
@@ -64,7 +71,16 @@ public class FitnessClubService {
         client.removeMembership();
     }
 
+    @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "trainers", key = "'all'")
+    public TrainerView[] findTrainers() {
+        return trainers.findAll(Sort.by("id")).stream()
+            .map(trainer -> new TrainerView(trainer.getId(), trainer.getFirstName(), trainer.getLastName()))
+            .toArray(TrainerView[]::new);
+    }
+
     @Transactional
+    @CacheEvict(cacheNames = "trainers", key = "'all'")
     public int registerTrainer(String firstName, String lastName) {
         return trainers.save(new Trainer(firstName, lastName)).getId();
     }
@@ -73,14 +89,21 @@ public class FitnessClubService {
     public int scheduleSession(int trainerId, String title, Instant startsAt) {
         Trainer trainer = trainers.findById(trainerId)
             .orElseThrow(() -> new EntityNotFoundException("Тренер " + trainerId));
-        return sessions.save(trainer.scheduleSession(title, startsAt)).getId();
+        int sessionId = sessions.save(trainer.scheduleSession(title, startsAt)).getId();
+        events.publishEvent(new SessionScheduled(sessionId, trainerId));
+        return sessionId;
     }
 
     @Transactional
     public int bookSession(int clientId, int sessionId) {
+        if (!clients.existsById(clientId) || !sessions.existsById(sessionId)) {
+            throw new EntityNotFoundException("Клиент или занятие не найдены");
+        }
         Client client = clients.getReferenceById(clientId);
         TrainingSession session = sessions.getReferenceById(sessionId);
-        return bookings.save(new Booking(client, session)).getId();
+        int bookingId = bookings.save(new Booking(client, session)).getId();
+        events.publishEvent(new SessionBooked(sessionId));
+        return bookingId;
     }
 
     @Transactional
@@ -139,6 +162,21 @@ public class FitnessClubService {
         return entityManager.createQuery(query).getResultList().stream()
             .map(FitnessClubService::toSessionView)
             .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SessionView findSession(int sessionId) {
+        return sessions.findById(sessionId).map(FitnessClubService::toSessionView)
+            .orElseThrow(() -> new EntityNotFoundException("Занятие не найдено"));
+    }
+
+    public record SessionScheduled(int sessionId, int trainerId) {
+    }
+
+    public record SessionBooked(int sessionId) {
+    }
+
+    public record TrainerView(int id, String firstName, String lastName) {
     }
 
     private static SessionView toSessionView(TrainingSession session) {
